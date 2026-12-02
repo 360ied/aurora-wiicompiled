@@ -186,6 +186,10 @@ Schedule present_schedule() noexcept {
   };
 }
 
+static uint64_t native_offset_ceiling(uint64_t intervalNanos) noexcept {
+  return intervalNanos - std::min(intervalNanos, ReadyMarginNanos);
+}
+
 uint64_t native_present_deadline(const Schedule& schedule) noexcept {
   // The producer anchors the schedule one retrace past the one that started the frame.
   if (schedule.baseNanos <= schedule.intervalNanos || schedule.intervalNanos == 0 || g_nativeOffsetNanos == 0) {
@@ -197,7 +201,8 @@ uint64_t native_present_deadline(const Schedule& schedule) noexcept {
   if (now_nanos() < frameStart) {
     return 0;
   }
-  return frameStart + g_nativeOffsetNanos;
+  // The offset may have been learned at a longer interval (a 50 Hz to 60 Hz switch).
+  return frameStart + std::min(g_nativeOffsetNanos, native_offset_ceiling(schedule.intervalNanos));
 }
 
 void report_native_ready(const Schedule& schedule, uint64_t readyNanos) noexcept {
@@ -218,13 +223,14 @@ void report_native_ready(const Schedule& schedule, uint64_t readyNanos) noexcept
   // full retrace of latency real hardware adds by scanning the frame out at the next retrace.
   const uint64_t slowest =
       *std::max_element(g_readyOffsets.begin(), g_readyOffsets.begin() + static_cast<ptrdiff_t>(g_readyCount));
-  const uint64_t ceiling = schedule.intervalNanos - std::min(schedule.intervalNanos, ReadyMarginNanos);
+  const uint64_t ceiling = native_offset_ceiling(schedule.intervalNanos);
   const uint64_t target = std::min(slowest + ReadyMarginNanos, ceiling);
   // Rise at once so the next heavy frame is covered; fall slowly so a lighter stretch does not turn
-  // the offset change itself into a visible step.
-  g_nativeOffsetNanos = target >= g_nativeOffsetNanos
-                            ? target
-                            : std::max(target, g_nativeOffsetNanos - std::min(g_nativeOffsetNanos, OffsetDecayNanos));
+  // the offset change itself into a visible step. Never above the current ceiling.
+  g_nativeOffsetNanos = std::min(
+      ceiling, target >= g_nativeOffsetNanos
+                   ? target
+                   : std::max(target, g_nativeOffsetNanos - std::min(g_nativeOffsetNanos, OffsetDecayNanos)));
 }
 
 bool admit_display_present(uint64_t atNanos) noexcept {

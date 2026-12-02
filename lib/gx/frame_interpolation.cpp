@@ -439,20 +439,22 @@ float rotation_compensated_residual(const Rotation3& previousRotation, const Rot
   if (!std::isfinite(determinant) || determinant <= 0.0f) {
     return std::numeric_limits<float>::infinity();
   }
-  float squared = 0.0f;
-  for (size_t row = 0; row < 3; ++row) {
-    const float rotated = deltaRotation[row][0] * previousTranslation[0] +
-                          deltaRotation[row][1] * previousTranslation[1] +
-                          deltaRotation[row][2] * previousTranslation[2];
-    residual[row] = currentTranslation[row] - rotated;
-    squared += residual[row] * residual[row];
-  }
   delta = quaternion_from_rotation(deltaRotation);
-  if (!std::isfinite(delta.x) || !std::isfinite(delta.y) || !std::isfinite(delta.z) || !std::isfinite(delta.w)) {
+  const float length = std::sqrt(delta.x * delta.x + delta.y * delta.y + delta.z * delta.z + delta.w * delta.w);
+  if (!std::isfinite(length) || length < kMinimumScale) {
     return std::numeric_limits<float>::infinity();
   }
-  if (delta.w < 0.0f) {
-    delta = {-delta.x, -delta.y, -delta.z, -delta.w};
+  const float sign = delta.w < 0.0f ? -1.0f : 1.0f;
+  delta = {delta.x * sign / length, delta.y * sign / length, delta.z * sign / length, delta.w * sign / length};
+  // Measure the residual with the normalized rotation the arc evaluation uses, not the slightly
+  // non-orthogonal matrix, so the arc lands exactly on the current translation at weight 1.
+  const Rotation3 rotation = rotation_from_quaternion(delta);
+  float squared = 0.0f;
+  for (size_t row = 0; row < 3; ++row) {
+    const float rotated = rotation[row][0] * previousTranslation[0] + rotation[row][1] * previousTranslation[1] +
+                          rotation[row][2] * previousTranslation[2];
+    residual[row] = currentTranslation[row] - rotated;
+    squared += residual[row] * residual[row];
   }
   return squared;
 }
@@ -1312,7 +1314,7 @@ void finalize_frame_interpolation() noexcept {
       frozenPairs += positionPair.valid ? 0u : 1u;
       frozenMoved += positionPair.reject == PreparedAffinePair::Reject::Moved ? 1u : 0u;
       frozenTurned += positionPair.reject == PreparedAffinePair::Reject::Turned ? 1u : 0u;
-      arcPairs += positionPair.arc ? 1u : 0u;
+      arcPairs += positionPair.valid && positionPair.arc ? 1u : 0u;
       preparedPairs.push_back(indexed ? prepare_indexed_pair(previousNormal, currentNormal)
                                       : prepare_affine_pair(previousNormal, currentNormal));
       return pairOffset;
