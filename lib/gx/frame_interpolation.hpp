@@ -39,13 +39,19 @@ namespace detail {
 // Defined in frame_interpolation.cpp, exposed so the early-outs below stay inline: the shipped
 // build compiles shards without LTO, so a cross-TU call would land on every draw in the frame.
 extern std::atomic_uint32_t g_frameInterpolationFps;
+// Latched per frame by begin_frame_interpolation.
+extern std::atomic_bool g_frameInterpolationRecording;
 } // namespace detail
 
 // 0 when interpolation is disabled; otherwise the configured target (120/180/240).
 inline uint32_t frame_interpolation_fps() noexcept {
   return detail::g_frameInterpolationFps.load(std::memory_order_acquire);
 }
-inline bool frame_interpolation_active() noexcept { return frame_interpolation_fps() != 0; }
+// Whether the frame being recorded stages interpolated slots: interpolation is enabled and the display
+// refreshes fast enough to show them.
+inline bool frame_interpolation_active() noexcept {
+  return detail::g_frameInterpolationRecording.load(std::memory_order_acquire);
+}
 
 void set_frame_interpolation_fps(uint32_t targetFps) noexcept;
 

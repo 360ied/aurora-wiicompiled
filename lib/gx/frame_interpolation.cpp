@@ -1,6 +1,7 @@
 #include "frame_interpolation.hpp"
 
 #include "../internal.hpp"
+#include "aurora/aurora.h"
 #include "aurora/gfx.h"
 #include "../gfx/recording.hpp"
 
@@ -27,6 +28,7 @@
 namespace aurora::gx {
 namespace detail {
 std::atomic_uint32_t g_frameInterpolationFps{0};
+std::atomic_bool g_frameInterpolationRecording{false};
 } // namespace detail
 
 thread_local int g_interpolationEncodeSlot = -1;
@@ -798,11 +800,16 @@ void begin_frame_interpolation() noexcept {
     recycle_transform_entries(s_previousFrameTransforms);
     s_previousInterpolationFps = targetFps;
   }
+  // The presenter drops every slot on a display no faster than the native frame rate, so such
+  // frames skip matching and staging altogether.
+  const bool recording = targetFps != 0 && aurora_display_shows_interpolation();
+  detail::g_frameInterpolationRecording.store(recording, std::memory_order_release);
   // Latch the slot count for the frame starting here; see s_activeInterpolationSamples
   // for why it cannot move again until the seal.
   s_activeInterpolationSamples.store(
-      std::min(s_interpolationSampleTarget.load(std::memory_order_acquire),
-               maximum_interpolation_samples()),
+      recording ? std::min(s_interpolationSampleTarget.load(std::memory_order_acquire),
+                           maximum_interpolation_samples())
+                : 0,
       std::memory_order_release);
   // Normally empty (finalize swapped and recycled); an aborted frame can leave
   // entries behind, whose matrix blocks go back to the pool here.
@@ -1082,7 +1089,7 @@ void finalize_frame_interpolation() noexcept {
       [](size_t previousIndex) { return previousIndex != SIZE_MAX; }));
   // Interpolation never pauses on match quality: an unmatched draw just renders its
   // end-frame state, while a ratio gate flapped the whole output cadence instead.
-  const bool eligible = frame_interpolation_fps() != 0;
+  const bool eligible = frame_interpolation_active();
 
   // Overlay observability: the live match ratio, and how often the scene sits in
   // low-match territory where inserted slots mostly duplicate draws.
