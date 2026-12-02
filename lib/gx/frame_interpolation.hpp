@@ -9,7 +9,7 @@
 // Frame interpolation: generates intermediate presentation frames between two consecutive 60 Hz
 // guest frames by re-staging each perspective draw's uniform block with interpolated transforms.
 namespace aurora::gx {
-constexpr uint32_t MaxInterpolatedFrames = 3;
+constexpr uint32_t MaxInterpolatedFrames = 5;
 
 // Identifies a draw across frames. `combined` includes the geometry signature and is exact, while
 // `pipeline`/`texture` is the material-only fallback for meshes whose vertex data changes.
@@ -45,7 +45,7 @@ extern std::atomic_uint32_t g_frameInterpolationFps;
 extern std::atomic_bool g_frameInterpolationRecording;
 } // namespace detail
 
-// 0 when interpolation is disabled; otherwise the configured target (120/180/240).
+// 0 when interpolation is disabled; otherwise the configured target (120/180/240/300/360).
 inline uint32_t frame_interpolation_fps() noexcept {
   return detail::g_frameInterpolationFps.load(std::memory_order_acquire);
 }
