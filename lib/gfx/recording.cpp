@@ -1307,12 +1307,6 @@ bool uniform_space_available(size_t length, size_t count, size_t reserve) noexce
   return uniforms.size() + needed <= uniforms.capacity();
 }
 
-const uint8_t* uniform_data(const Range& range) noexcept {
-  return current_frame_packet().uniforms.data() + range.offset;
-}
-
-const uint8_t* vertex_data(const Range& range) noexcept { return current_frame_packet().verts.data() + range.offset; }
-
 Range push_storage(const uint8_t* data, size_t length) {
   ZoneScoped;
   if (!check_recording("push_storage")) {

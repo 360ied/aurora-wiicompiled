@@ -556,4 +556,12 @@ gfx::Range build_uniform(const ShaderInfo& info) noexcept {
   range.size = static_cast<uint32_t>(buf.size());
   return range;
 }
+
+gfx::Range build_uniform(const ShaderInfo& info, ByteBuffer& scratch) noexcept {
+  ZoneScoped;
+  scratch.clear();
+  scratch.reserve_extra(info.uniformSize);
+  fill_uniform(scratch, info);
+  return gfx::push_uniform(scratch.data(), scratch.size());
+}
 } // namespace aurora::gx

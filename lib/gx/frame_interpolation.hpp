@@ -25,6 +25,8 @@ struct FrameInterpolationDrawIdentity {
 // Where the transforms live inside a draw's staged uniform block. Offsets are
 // relative to the start of the mapped range.
 struct InterpolatedUniformLayout {
+  // The block as staged, read only during record_interpolation_draw; it must not point into the
+  // write-combined frame staging.
   const uint8_t* sourceUniformData = nullptr;
   size_t uniformSize = 0;
   size_t projectionOffset = 0;

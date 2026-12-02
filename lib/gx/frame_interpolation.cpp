@@ -180,9 +180,8 @@ struct Quaternion {
 
 struct PendingUniformInterpolation {
   size_t currentTransformIndex = 0;
-  const uint8_t* sourceUniformData = nullptr;
+  // A copy of the draw's uniform block, staged when the draw was recorded.
   uint8_t* uniformData = nullptr;
-  size_t uniformSize = 0;
   size_t projectionOffset = 0;
   size_t positionOffset = 0;
   size_t normalOffset = 0;
@@ -1318,7 +1317,6 @@ void finalize_frame_interpolation() noexcept {
       }
 
       const auto& current = s_currentFrameTransforms[task.currentTransformIndex].transform;
-      std::memcpy(task.uniformData, task.sourceUniformData, task.uniformSize);
       const auto& prepared = preparedTransforms[task.currentTransformIndex];
       if (task.indexedMatrices && !prepared.indexedValid) {
         return;
@@ -1528,11 +1526,11 @@ std::array<gfx::Range, MaxInterpolatedFrames> record_interpolation_draw(
       gfx::uniform_space_available(uniformLayout.uniformSize, sampleCount, UniformReserve)) {
     for (uint32_t sample = 0; sample < sampleCount; ++sample) {
       auto [interpolatedBuffer, interpolatedRange] = gfx::map_uniform(uniformLayout.uniformSize);
+      // Seeded now, from memory that is cheap to read; the seal only rewrites the transforms.
+      std::memcpy(interpolatedBuffer.data(), uniformLayout.sourceUniformData, uniformLayout.uniformSize);
       s_pendingUniformInterpolations.push_back({
           .currentTransformIndex = currentTransformIndex,
-          .sourceUniformData = uniformLayout.sourceUniformData,
           .uniformData = interpolatedBuffer.data(),
-          .uniformSize = uniformLayout.uniformSize,
           .projectionOffset = uniformLayout.projectionOffset,
           .positionOffset = uniformLayout.positionOffset,
           .normalOffset = uniformLayout.normalOffset,
