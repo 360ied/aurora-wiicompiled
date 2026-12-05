@@ -135,13 +135,14 @@ TEST_F(PadAdapterTest, ExtraKeySlotDrivesSameControl) {
   key(SDL_SCANCODE_SPACE, false);
   EXPECT_EQ(read().button & PAD_BUTTON_A, 0);
 
-  // Axis keys in different slots add up and clamp; opposing keys still cancel.
+  // Two keys for one direction act as one, so an opposing key still cancels them.
   key(SDL_SCANCODE_RIGHT, true);
   EXPECT_EQ(read().stickX, 127);
   key(SDL_SCANCODE_D, true);
   EXPECT_EQ(read().stickX, 127);
-  key(SDL_SCANCODE_D, false);
   key(SDL_SCANCODE_A, true);
+  EXPECT_EQ(read().stickX, 0);
+  key(SDL_SCANCODE_D, false);
   EXPECT_EQ(read().stickX, 0);
 }
 

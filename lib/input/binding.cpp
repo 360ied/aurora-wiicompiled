@@ -184,12 +184,17 @@ struct State::Impl {
       }
       return std::ranges::any_of(producerValues, [](float value) { return value >= 0.5f; }) ? 1.f : 0.f;
     }
-    float sum = 0.f;
+    // Bindings pushing the same way don't stack (two keys for one direction act as one);
+    // the strongest push each way is combined, so opposing inputs still cancel.
+    float positive = 0.f;
+    float negative = 0.f;
     for (size_t i = 0; i < bindings.size(); ++i) {
       if (bindings[i].target == control) {
-        sum += contributions[i];
+        positive = std::max(positive, contributions[i]);
+        negative = std::min(negative, contributions[i]);
       }
     }
+    float sum = positive + negative;
     for (const float value : producerValues) {
       sum += value;
     }
