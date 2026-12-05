@@ -130,7 +130,7 @@ TEST(BindingState, HeldConditionsEvaluateEagerly) {
   EXPECT_EQ(state.value(menu), 0.f);
 }
 
-TEST(BindingState, KeysSumOnAxis) {
+TEST(BindingState, OpposingKeysCancelOnAxis) {
   const auto x = axis_control("test.keys.x");
   State state{make_set({
       {.input = key(SDL_SCANCODE_D), .target = x, .scale = 1.f},
@@ -148,6 +148,24 @@ TEST(BindingState, KeysSumOnAxis) {
   const auto result = state.process(key_event(SDL_SCANCODE_A, true, true));
   EXPECT_TRUE(result.matched());
   EXPECT_TRUE(result.changes.empty());
+}
+
+TEST(BindingState, SameDirectionKeysDoNotStackOnAxis) {
+  const auto x = axis_control("test.keys.same_direction");
+  State state{make_set({
+      {.input = key(SDL_SCANCODE_D), .target = x, .scale = 0.5f},
+      {.input = key(SDL_SCANCODE_RIGHT), .target = x, .scale = 0.5f},
+      {.input = key(SDL_SCANCODE_A), .target = x, .scale = -1.f},
+  })};
+
+  // The strongest push each way counts once, rather than the pushes adding up.
+  state.process(key_event(SDL_SCANCODE_D, true));
+  state.process(key_event(SDL_SCANCODE_RIGHT, true));
+  EXPECT_EQ(state.value(x), 0.5f);
+  state.process(key_event(SDL_SCANCODE_A, true));
+  EXPECT_EQ(state.value(x), -0.5f);
+  state.process(key_event(SDL_SCANCODE_D, false));
+  EXPECT_EQ(state.value(x), -0.5f);
 }
 
 TEST(BindingState, HalfAxesAndDeadZone) {

@@ -1244,7 +1244,7 @@ PADKeyButtonBinding* PADGetKeyButtonBindings(const u32 port, u32* buttonCount) {
 BOOL PADSetKeyAxisBinding(const u32 port, const PADKeyAxisBinding binding) {
   return PADSetKeyAxisBindingSlot(port, 0, binding);
 }
-BOOL PADSetKeyAxisBindings(const u32 port, PADKeyAxisBinding bindings[PAD_BUTTON_COUNT]) {
+BOOL PADSetKeyAxisBindings(const u32 port, PADKeyAxisBinding bindings[PAD_AXIS_COUNT]) {
   for (uint32_t i = 0; i < PAD_AXIS_COUNT; ++i) {
     if (!PADSetKeyAxisBinding(port, bindings[i])) {
       return FALSE;
