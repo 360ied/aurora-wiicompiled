@@ -62,8 +62,21 @@ protected:
 
   void TearDown() override {
     for (const auto scancode :
-         {SDL_SCANCODE_SPACE, SDL_SCANCODE_D, SDL_SCANCODE_A, SDL_SCANCODE_Q, SDL_SCANCODE_ESCAPE}) {
+         {SDL_SCANCODE_SPACE, SDL_SCANCODE_D, SDL_SCANCODE_A, SDL_SCANCODE_Q, SDL_SCANCODE_ESCAPE,
+          SDL_SCANCODE_LSHIFT, SDL_SCANCODE_RIGHT}) {
       key(scancode, false);
+    }
+    // Extra key slots stay unbound between tests, even if one fails partway.
+    u32 count = 0, axisCount = 0;
+    const auto* buttons = PADGetKeyButtonBindings(PAD_CHAN0, &count);
+    const auto* axes = PADGetKeyAxisBindings(PAD_CHAN0, &axisCount);
+    for (u32 slot = 1; slot < PAD_KEY_BINDING_SLOTS; ++slot) {
+      for (u32 i = 0; buttons != nullptr && i < count; ++i) {
+        PADSetKeyButtonBindingSlot(PAD_CHAN0, slot, {PAD_KEY_INVALID, buttons[i].padButton});
+      }
+      for (u32 i = 0; axes != nullptr && i < axisCount; ++i) {
+        PADSetKeyAxisBindingSlot(PAD_CHAN0, slot, {PAD_KEY_INVALID, axes[i].padAxis, 1});
+      }
     }
     input::unregister_layer(ui.id);
     PADBlockInput(false);
@@ -98,6 +111,36 @@ TEST_F(PadAdapterTest, KeyboardBindingsProduceStatus) {
   EXPECT_EQ(status.triggerLeft, 255);
 
   // Opposing keys on one axis sum to zero.
+  key(SDL_SCANCODE_A, true);
+  EXPECT_EQ(read().stickX, 0);
+}
+
+TEST_F(PadAdapterTest, ExtraKeySlotDrivesSameControl) {
+  ASSERT_TRUE(PADSetKeyButtonBindingSlot(PAD_CHAN0, 1, {SDL_SCANCODE_LSHIFT, PAD_BUTTON_A}));
+  ASSERT_TRUE(PADSetKeyAxisBindingSlot(PAD_CHAN0, 1, {SDL_SCANCODE_RIGHT, PAD_AXIS_LEFT_X_POS, 1}));
+  u32 count = 0;
+  EXPECT_EQ(PADGetKeyButtonBindingsSlot(PAD_CHAN0, PAD_KEY_BINDING_SLOTS, &count), nullptr);
+  EXPECT_FALSE(PADSetKeyButtonBindingSlot(PAD_CHAN0, PAD_KEY_BINDING_SLOTS, {SDL_SCANCODE_LSHIFT, PAD_BUTTON_A}));
+  // Slot 0 is untouched by the extra binding.
+  const auto* primary = PADGetKeyButtonBindings(PAD_CHAN0, &count);
+  ASSERT_NE(primary, nullptr);
+  EXPECT_EQ(primary[0].scancode, SDL_SCANCODE_SPACE);
+
+  // Either key presses A; releasing one while the other is held keeps it pressed.
+  key(SDL_SCANCODE_LSHIFT, true);
+  EXPECT_NE(read().button & PAD_BUTTON_A, 0);
+  key(SDL_SCANCODE_SPACE, true);
+  key(SDL_SCANCODE_LSHIFT, false);
+  EXPECT_NE(read().button & PAD_BUTTON_A, 0);
+  key(SDL_SCANCODE_SPACE, false);
+  EXPECT_EQ(read().button & PAD_BUTTON_A, 0);
+
+  // Axis keys in different slots add up and clamp; opposing keys still cancel.
+  key(SDL_SCANCODE_RIGHT, true);
+  EXPECT_EQ(read().stickX, 127);
+  key(SDL_SCANCODE_D, true);
+  EXPECT_EQ(read().stickX, 127);
+  key(SDL_SCANCODE_D, false);
   key(SDL_SCANCODE_A, true);
   EXPECT_EQ(read().stickX, 0);
 }

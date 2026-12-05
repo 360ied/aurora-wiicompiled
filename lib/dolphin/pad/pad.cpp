@@ -260,10 +260,34 @@ std::array<PADKeyboardState, PAD_MAX_CONTROLLERS> g_defaultKeyboardBindings = []
   for (auto& state : defaults) {
     state.m_buttonMapping = kUnboundKeys;
     state.m_axisMapping = kUnboundKeyAxes;
+    state.m_extraButtonMapping.fill(kUnboundKeys);
+    state.m_extraAxisMapping.fill(kUnboundKeyAxes);
   }
   return defaults;
 }();
 std::array<PADKeyboardState, PAD_MAX_CONTROLLERS> g_keyboardBindings;
+
+// Every binding slot of a keyboard state; slot 0 is the primary.
+std::array<PADKeyButtonBinding, PAD_BUTTON_COUNT>* key_button_slot(PADKeyboardState& state, u32 slot) {
+  if (slot == 0) {
+    return &state.m_buttonMapping;
+  }
+  return slot < PAD_KEY_BINDING_SLOTS ? &state.m_extraButtonMapping[slot - 1] : nullptr;
+}
+
+std::array<PADKeyAxisBinding, PAD_AXIS_COUNT>* key_axis_slot(PADKeyboardState& state, u32 slot) {
+  if (slot == 0) {
+    return &state.m_axisMapping;
+  }
+  return slot < PAD_KEY_BINDING_SLOTS ? &state.m_extraAxisMapping[slot - 1] : nullptr;
+}
+
+void copy_key_bindings(PADKeyboardState& state, const PADKeyboardState& from) {
+  state.m_buttonMapping = from.m_buttonMapping;
+  state.m_axisMapping = from.m_axisMapping;
+  state.m_extraButtonMapping = from.m_extraButtonMapping;
+  state.m_extraAxisMapping = from.m_extraAxisMapping;
+}
 
 struct PADCLampRegion {
   uint8_t minTrigger;
@@ -373,10 +397,7 @@ BOOL PADInit() {
   g_initialized = true;
 
   for (u32 port = 0; port < g_keyboardBindings.size(); ++port) {
-    auto& state = g_keyboardBindings[port];
-    const auto& defaults = g_defaultKeyboardBindings[port];
-    state.m_buttonMapping = defaults.m_buttonMapping;
-    state.m_axisMapping = defaults.m_axisMapping;
+    copy_key_bindings(g_keyboardBindings[port], g_defaultKeyboardBindings[port]);
   }
 
   if (!g_keyboardBindingsLoaded) {
@@ -1141,12 +1162,16 @@ PADAxisMapping* PADGetAxisMappings(const u32 port, u32* axisCount) {
   return controller->m_axisMapping.data();
 }
 
-BOOL PADSetKeyButtonBinding(const u32 port, const PADKeyButtonBinding binding) {
+BOOL PADSetKeyButtonBindingSlot(const u32 port, const u32 slot, const PADKeyButtonBinding binding) {
   if (port >= PAD_MAX_CONTROLLERS) {
     return FALSE;
   }
+  auto* mapping = key_button_slot(g_keyboardBindings[port], slot);
+  if (mapping == nullptr) {
+    return FALSE;
+  }
 
-  for (auto& state = g_keyboardBindings[port]; auto& [scancode, padButton] : state.m_buttonMapping) {
+  for (auto& [scancode, padButton] : *mapping) {
     if (padButton == binding.padButton) {
       scancode = binding.scancode;
       return TRUE;
@@ -1154,6 +1179,53 @@ BOOL PADSetKeyButtonBinding(const u32 port, const PADKeyButtonBinding binding) {
   }
 
   return FALSE;
+}
+
+PADKeyButtonBinding* PADGetKeyButtonBindingsSlot(const u32 port, const u32 slot, u32* buttonCount) {
+  if (port >= PAD_MAX_CONTROLLERS || !g_keyboardBindings[port].m_mappingsSet) {
+    return nullptr;
+  }
+  auto* mapping = key_button_slot(g_keyboardBindings[port], slot);
+  if (mapping == nullptr) {
+    return nullptr;
+  }
+  *buttonCount = PAD_BUTTON_COUNT;
+  return mapping->data();
+}
+
+BOOL PADSetKeyAxisBindingSlot(const u32 port, const u32 slot, const PADKeyAxisBinding binding) {
+  if (port >= PAD_MAX_CONTROLLERS) {
+    return FALSE;
+  }
+  auto* mapping = key_axis_slot(g_keyboardBindings[port], slot);
+  if (mapping == nullptr) {
+    return FALSE;
+  }
+
+  for (auto& b : *mapping) {
+    if (b.padAxis == binding.padAxis) {
+      b.scancode = binding.scancode;
+      return TRUE;
+    }
+  }
+
+  return FALSE;
+}
+
+PADKeyAxisBinding* PADGetKeyAxisBindingsSlot(const u32 port, const u32 slot, u32* axisCount) {
+  if (port >= PAD_MAX_CONTROLLERS || !g_keyboardBindings[port].m_mappingsSet) {
+    return nullptr;
+  }
+  auto* mapping = key_axis_slot(g_keyboardBindings[port], slot);
+  if (mapping == nullptr) {
+    return nullptr;
+  }
+  *axisCount = PAD_AXIS_COUNT;
+  return mapping->data();
+}
+
+BOOL PADSetKeyButtonBinding(const u32 port, const PADKeyButtonBinding binding) {
+  return PADSetKeyButtonBindingSlot(port, 0, binding);
 }
 
 BOOL PADSetKeyButtonBindings(const u32 port, PADKeyButtonBinding bindings[PAD_BUTTON_COUNT]) {
@@ -1166,27 +1238,11 @@ BOOL PADSetKeyButtonBindings(const u32 port, PADKeyButtonBinding bindings[PAD_BU
 }
 
 PADKeyButtonBinding* PADGetKeyButtonBindings(const u32 port, u32* buttonCount) {
-  if (port >= PAD_MAX_CONTROLLERS || !g_keyboardBindings[port].m_mappingsSet) {
-    return nullptr;
-  }
-  auto& state = g_keyboardBindings[port];
-  *buttonCount = PAD_BUTTON_COUNT;
-  return state.m_buttonMapping.data();
+  return PADGetKeyButtonBindingsSlot(port, 0, buttonCount);
 }
 
 BOOL PADSetKeyAxisBinding(const u32 port, const PADKeyAxisBinding binding) {
-  if (port >= PAD_MAX_CONTROLLERS) {
-    return FALSE;
-  }
-
-  for (auto& state = g_keyboardBindings[port]; auto& b : state.m_axisMapping) {
-    if (b.padAxis == binding.padAxis) {
-      b.scancode = binding.scancode;
-      return TRUE;
-    }
-  }
-
-  return FALSE;
+  return PADSetKeyAxisBindingSlot(port, 0, binding);
 }
 BOOL PADSetKeyAxisBindings(const u32 port, PADKeyAxisBinding bindings[PAD_BUTTON_COUNT]) {
   for (uint32_t i = 0; i < PAD_AXIS_COUNT; ++i) {
@@ -1198,12 +1254,7 @@ BOOL PADSetKeyAxisBindings(const u32 port, PADKeyAxisBinding bindings[PAD_BUTTON
 }
 
 PADKeyAxisBinding* PADGetKeyAxisBindings(const u32 port, u32* axisCount) {
-  if (port >= PAD_MAX_CONTROLLERS || !g_keyboardBindings[port].m_mappingsSet) {
-    return nullptr;
-  }
-  auto& state = g_keyboardBindings[port];
-  *axisCount = PAD_AXIS_COUNT;
-  return state.m_axisMapping.data();
+  return PADGetKeyAxisBindingsSlot(port, 0, axisCount);
 }
 
 BOOL PADSetDefaultKeyBindings(const u32 port, const PADDefaultKeyBindings* bindings) {
@@ -1234,10 +1285,7 @@ void PADRestoreDefaultKeyBindings(const u32 port) {
   if (!g_initialized || port >= PAD_MAX_CONTROLLERS) {
     return;
   }
-  auto& state = g_keyboardBindings[port];
-  const auto& defaults = g_defaultKeyboardBindings[port];
-  state.m_buttonMapping = defaults.m_buttonMapping;
-  state.m_axisMapping = defaults.m_axisMapping;
+  copy_key_bindings(g_keyboardBindings[port], g_defaultKeyboardBindings[port]);
 }
 
 void PADSetKeyboardActive(const u32 port, const BOOL active) {
@@ -1251,13 +1299,80 @@ void PADClearKeyBindings(const u32 port) {
   if (port >= PAD_MAX_CONTROLLERS) {
     return;
   }
-  g_keyboardBindings[port].m_buttonMapping = kUnboundKeys;
-  g_keyboardBindings[port].m_axisMapping = kUnboundKeyAxes;
-  g_keyboardBindings[port].m_mappingsSet = false;
+  auto& state = g_keyboardBindings[port];
+  state.m_buttonMapping = kUnboundKeys;
+  state.m_axisMapping = kUnboundKeyAxes;
+  state.m_extraButtonMapping.fill(kUnboundKeys);
+  state.m_extraAxisMapping.fill(kUnboundKeyAxes);
+  state.m_mappingsSet = false;
 }
 
 constexpr uint32_t k_keyboardMagic = SBIG('KBND');
 constexpr int32_t k_keyboardVersion = 3;
+// Extra binding slots follow the primary bindings as an optional trailing section, so
+// builds that only know the primaries still read the file and ignore the rest.
+constexpr uint32_t k_keyboardSlotsMagic = SBIG('KSLT');
+// Sanity bound when reading files written by builds with more slots.
+constexpr uint32_t k_maxKeyboardExtraSlots = 16;
+
+static bool key_buttons_valid(const std::array<PADKeyButtonBinding, PAD_BUTTON_COUNT>& mapping) {
+  return std::ranges::equal(mapping, kUnboundKeys, {}, &PADKeyButtonBinding::padButton,
+                            &PADKeyButtonBinding::padButton);
+}
+
+static bool key_axes_valid(const std::array<PADKeyAxisBinding, PAD_AXIS_COUNT>& mapping) {
+  return std::ranges::equal(mapping, kUnboundKeyAxes, {}, &PADKeyAxisBinding::padAxis, &PADKeyAxisBinding::padAxis);
+}
+
+// Reads the trailing extra-slot section into bindings. A file without one (written before
+// slots existed) leaves the extras unbound; a malformed one is ignored as a whole.
+static void load_extra_key_slots(SDL_IOStream* file, std::array<PADKeyboardState, PAD_MAX_CONTROLLERS>& bindings) {
+  uint32_t magic = 0;
+  if (!SDL_ReadU32LE(file, &magic)) {
+    return;
+  }
+  if (magic != k_keyboardSlotsMagic) {
+    Log.warn("keyboard_bindings.dat: unknown trailing section, ignoring extra keys");
+    return;
+  }
+  uint32_t fileSlots = 0;
+  if (!SDL_ReadU32LE(file, &fileSlots)) {
+    Log.warn("keyboard_bindings.dat: truncated extra key header, ignoring extra keys");
+    return;
+  }
+  if (fileSlots == 0 || fileSlots > k_maxKeyboardExtraSlots) {
+    Log.warn("keyboard_bindings.dat: invalid extra slot count {}, ignoring extra keys", fileSlots);
+    return;
+  }
+
+  auto loaded = bindings;
+  for (uint32_t port = 0; port < loaded.size(); ++port) {
+    for (uint32_t fileSlot = 0; fileSlot < fileSlots; ++fileSlot) {
+      const uint32_t slot = fileSlot + 1;
+      std::array<PADKeyButtonBinding, PAD_BUTTON_COUNT> buttons{};
+      std::array<PADKeyAxisBinding, PAD_AXIS_COUNT> axes{};
+      if (!aurora::io::read_exact(file, buttons.data(), sizeof(buttons)) ||
+          !aurora::io::read_exact(file, axes.data(), sizeof(axes))) {
+        Log.warn("keyboard_bindings.dat: truncated extra keys for port {}, ignoring extra keys", port);
+        return;
+      }
+      if (slot >= PAD_KEY_BINDING_SLOTS) {
+        continue; // Written by a build with more slots.
+      }
+      if (key_buttons_valid(buttons)) {
+        *key_button_slot(loaded[port], slot) = buttons;
+      } else {
+        Log.warn("keyboard_bindings.dat port={} slot={}: corrupt button identifiers, leaving unbound", port, slot);
+      }
+      if (key_axes_valid(axes)) {
+        *key_axis_slot(loaded[port], slot) = axes;
+      } else {
+        Log.warn("keyboard_bindings.dat port={} slot={}: corrupt axis identifiers, leaving unbound", port, slot);
+      }
+    }
+  }
+  bindings = std::move(loaded);
+}
 
 static void load_keyboard_bindings() {
   if (aurora::g_config.userPath == nullptr) {
@@ -1288,51 +1403,43 @@ static void load_keyboard_bindings() {
   }
 
   auto bindings = g_keyboardBindings;
-  bool ok = true;
   for (uint32_t port = 0; port < bindings.size(); ++port) {
-    auto& [buttonMapping, axisMapping, mappingsSet] = bindings[port];
+    auto& state = bindings[port];
+    const auto& defaults = g_defaultKeyboardBindings[port];
     uint8_t mappingsSetValue = 0;
-    ok = ok && SDL_ReadU8(file.get(), &mappingsSetValue) &&
-         aurora::io::read_exact(file.get(), buttonMapping.data(), sizeof(buttonMapping)) &&
-         aurora::io::read_exact(file.get(), axisMapping.data(), sizeof(axisMapping));
-    if (!ok) {
+    if (!SDL_ReadU8(file.get(), &mappingsSetValue) ||
+        !aurora::io::read_exact(file.get(), state.m_buttonMapping.data(), sizeof(state.m_buttonMapping)) ||
+        !aurora::io::read_exact(file.get(), state.m_axisMapping.data(), sizeof(state.m_axisMapping))) {
       Log.warn("keyboard_bindings.dat: truncated bindings for port {}", port);
       return;
     }
-    mappingsSet = mappingsSetValue != 0;
+    state.m_mappingsSet = mappingsSetValue != 0;
 
-    bool kbButtonCorrupt = false;
-    for (uint32_t i = 0; i < PAD_BUTTON_COUNT; ++i) {
-      if (buttonMapping[i].padButton != kUnboundKeys[i].padButton) {
-        kbButtonCorrupt = true;
-        break;
-      }
-    }
-    if (kbButtonCorrupt) {
+    if (!key_buttons_valid(state.m_buttonMapping)) {
       Log.warn("keyboard_bindings.dat port={}: corrupt button identifiers, resetting to defaults", port);
-      buttonMapping = g_defaultKeyboardBindings[port].m_buttonMapping;
+      state.m_buttonMapping = defaults.m_buttonMapping;
     }
-
-    bool kbAxisCorrupt = false;
-    for (uint32_t i = 0; i < PAD_AXIS_COUNT; ++i) {
-      if (axisMapping[i].padAxis != kUnboundKeyAxes[i].padAxis) {
-        kbAxisCorrupt = true;
-        break;
-      }
-    }
-    if (kbAxisCorrupt) {
+    if (!key_axes_valid(state.m_axisMapping)) {
       Log.warn("keyboard_bindings.dat port={}: corrupt axis identifiers, resetting to defaults", port);
-      axisMapping = g_defaultKeyboardBindings[port].m_axisMapping;
+      state.m_axisMapping = defaults.m_axisMapping;
     }
+    // Extras come from the trailing section, if present.
+    state.m_extraButtonMapping = defaults.m_extraButtonMapping;
+    state.m_extraAxisMapping = defaults.m_extraAxisMapping;
+  }
+  load_extra_key_slots(file.get(), bindings);
 
-    if (mappingsSet) {
-      const bool anyBound =
-          std::ranges::any_of(buttonMapping,
-                              [](const PADKeyButtonBinding& b) { return b.scancode != PAD_KEY_INVALID; }) ||
-          std::ranges::any_of(axisMapping, [](const PADKeyAxisBinding& b) { return b.scancode != PAD_KEY_INVALID; });
-      if (!anyBound) {
-        mappingsSet = false;
-      }
+  for (auto& state : bindings) {
+    bool anyBound = false;
+    for (uint32_t slot = 0; slot < PAD_KEY_BINDING_SLOTS; ++slot) {
+      anyBound = anyBound ||
+                 std::ranges::any_of(*key_button_slot(state, slot),
+                                     [](const PADKeyButtonBinding& b) { return b.scancode != PAD_KEY_INVALID; }) ||
+                 std::ranges::any_of(*key_axis_slot(state, slot),
+                                     [](const PADKeyAxisBinding& b) { return b.scancode != PAD_KEY_INVALID; });
+    }
+    if (state.m_mappingsSet && !anyBound) {
+      state.m_mappingsSet = false;
     }
   }
   g_keyboardBindings = std::move(bindings);
@@ -1354,10 +1461,21 @@ static void save_keyboard_bindings() {
   Sint64 dataStart = 0;
   ok = ok && seek_aligned(file.get(), dataStart);
 
-  for (const auto& [buttonMapping, axisMapping, mappingsSet] : g_keyboardBindings) {
-    ok = ok && SDL_WriteU8(file.get(), mappingsSet) &&
-         aurora::io::write_exact(file.get(), buttonMapping.data(), sizeof(buttonMapping)) &&
-         aurora::io::write_exact(file.get(), axisMapping.data(), sizeof(axisMapping));
+  for (const auto& state : g_keyboardBindings) {
+    ok = ok && SDL_WriteU8(file.get(), state.m_mappingsSet) &&
+         aurora::io::write_exact(file.get(), state.m_buttonMapping.data(), sizeof(state.m_buttonMapping)) &&
+         aurora::io::write_exact(file.get(), state.m_axisMapping.data(), sizeof(state.m_axisMapping));
+  }
+  // Trailing extra-slot section (see load_extra_key_slots).
+  ok = ok && SDL_WriteU32LE(file.get(), k_keyboardSlotsMagic) &&
+       SDL_WriteU32LE(file.get(), PAD_KEY_BINDING_SLOTS - 1);
+  for (auto& state : g_keyboardBindings) {
+    for (uint32_t slot = 1; slot < PAD_KEY_BINDING_SLOTS; ++slot) {
+      const auto& buttons = *key_button_slot(state, slot);
+      const auto& axes = *key_axis_slot(state, slot);
+      ok = ok && aurora::io::write_exact(file.get(), buttons.data(), sizeof(buttons)) &&
+           aurora::io::write_exact(file.get(), axes.data(), sizeof(axes));
+    }
   }
   if (!ok || !file.commit()) {
     Log.warn("save_keyboard_bindings: failed to write {}: {}", pathString, SDL_GetError());

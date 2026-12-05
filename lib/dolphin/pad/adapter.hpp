@@ -12,6 +12,9 @@ struct PADKeyboardState {
   std::array<PADKeyButtonBinding, PAD_BUTTON_COUNT> m_buttonMapping{};
   std::array<PADKeyAxisBinding, PAD_AXIS_COUNT> m_axisMapping{};
   bool m_mappingsSet = false;
+  // Slots 1.. of PAD_KEY_BINDING_SLOTS; unbound entries hold PAD_KEY_INVALID.
+  std::array<std::array<PADKeyButtonBinding, PAD_BUTTON_COUNT>, PAD_KEY_BINDING_SLOTS - 1> m_extraButtonMapping{};
+  std::array<std::array<PADKeyAxisBinding, PAD_AXIS_COUNT>, PAD_KEY_BINDING_SLOTS - 1> m_extraAxisMapping{};
 };
 
 // PAD adapter for aurora::input

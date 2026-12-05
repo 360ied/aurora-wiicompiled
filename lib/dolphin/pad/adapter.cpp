@@ -164,8 +164,9 @@ struct PortInputs {
   PADDeadZones deadZones{};
   // GameCube pads keep independent analog trigger travel next to their digital end-stop clicks.
   bool nativeTriggers = false;
-  std::array<PADKeyButtonBinding, PAD_BUTTON_COUNT> keys{};
-  std::array<PADKeyAxisBinding, PAD_AXIS_COUNT> keyAxes{};
+  // One table per binding slot; any bound key in any slot drives the control.
+  std::array<std::array<PADKeyButtonBinding, PAD_BUTTON_COUNT>, PAD_KEY_BINDING_SLOTS> keys{};
+  std::array<std::array<PADKeyAxisBinding, PAD_AXIS_COUNT>, PAD_KEY_BINDING_SLOTS> keyAxes{};
   uint64_t actionGeneration = 0;
 
   bool operator==(const PortInputs&) const = default;
@@ -186,8 +187,12 @@ struct PortInputs {
       inputs.nativeTriggers = has_native_triggers(*controller);
     }
     if (inputs.keyboardActive) {
-      inputs.keys = keyboard.m_buttonMapping;
-      inputs.keyAxes = keyboard.m_axisMapping;
+      inputs.keys[0] = keyboard.m_buttonMapping;
+      inputs.keyAxes[0] = keyboard.m_axisMapping;
+      for (size_t slot = 1; slot < PAD_KEY_BINDING_SLOTS; ++slot) {
+        inputs.keys[slot] = keyboard.m_extraButtonMapping[slot - 1];
+        inputs.keyAxes[slot] = keyboard.m_extraAxisMapping[slot - 1];
+      }
     }
     return inputs;
   }
@@ -357,16 +362,20 @@ private:
   }
 
   void add_keyboard_bindings(std::vector<Binding>& out) const {
-    for (const auto& binding : keys) {
-      const ControlId target = control_for_button(binding.padButton);
-      if (const auto input = keyboard_input(binding.scancode); target != kInvalidControlId && input) {
-        out.push_back({.input = *input, .target = target});
+    for (const auto& table : keys) {
+      for (const auto& binding : table) {
+        const ControlId target = control_for_button(binding.padButton);
+        if (const auto input = keyboard_input(binding.scancode); target != kInvalidControlId && input) {
+          out.push_back({.input = *input, .target = target});
+        }
       }
     }
-    for (const auto& binding : keyAxes) {
-      const auto target = axis_target(binding.padAxis, 0.f, 0.f);
-      if (const auto input = keyboard_input(binding.scancode); target.control != kInvalidControlId && input) {
-        out.push_back({.input = *input, .target = target.control, .scale = target.scale});
+    for (const auto& table : keyAxes) {
+      for (const auto& binding : table) {
+        const auto target = axis_target(binding.padAxis, 0.f, 0.f);
+        if (const auto input = keyboard_input(binding.scancode); target.control != kInvalidControlId && input) {
+          out.push_back({.input = *input, .target = target.control, .scale = target.scale});
+        }
       }
     }
   }

@@ -141,6 +141,8 @@ void PADSetAnalogMode(u32 mode);
 #define PAD_KEY_MOUSE_RIGHT (-4)
 #define PAD_KEY_MOUSE_X1 (-5)
 #define PAD_KEY_MOUSE_X2 (-6)
+// Keys per control; pressing any bound key drives it. Slot 0 is the primary.
+#define PAD_KEY_BINDING_SLOTS 2
 typedef u16 PADButton;
 typedef u32 PADExtButton;
 typedef u16 PADAxis;
@@ -231,6 +233,12 @@ PADKeyButtonBinding* PADGetKeyButtonBindings(u32 port, u32* buttonCount);
 BOOL PADSetKeyAxisBinding(u32 port, PADKeyAxisBinding binding);
 BOOL PADSetKeyAxisBindings(u32 port, PADKeyAxisBinding bindings[PAD_BUTTON_COUNT]);
 PADKeyAxisBinding* PADGetKeyAxisBindings(u32 port, u32* axisCount);
+// Slot-indexed variants; the functions above operate on slot 0. Getters return
+// NULL while the port's keyboard is inactive or the slot is out of range.
+BOOL PADSetKeyButtonBindingSlot(u32 port, u32 slot, PADKeyButtonBinding binding);
+PADKeyButtonBinding* PADGetKeyButtonBindingsSlot(u32 port, u32 slot, u32* buttonCount);
+BOOL PADSetKeyAxisBindingSlot(u32 port, u32 slot, PADKeyAxisBinding binding);
+PADKeyAxisBinding* PADGetKeyAxisBindingsSlot(u32 port, u32 slot, u32* axisCount);
 BOOL PADSetDefaultKeyBindings(u32 port, const PADDefaultKeyBindings* bindings);
 void PADRestoreDefaultKeyBindings(u32 port);
 void PADClearKeyBindings(u32 port);
